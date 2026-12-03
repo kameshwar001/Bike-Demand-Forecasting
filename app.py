@@ -65,7 +65,22 @@ if not os.path.exists("model.joblib") or not os.path.exists("feature_config.json
     st.stop()
 
 try:
-    model = load_model()
+    import os
+import joblib
+import streamlit as st
+
+try:
+    model_path = os.path.join(os.path.dirname(__file__), "model.joblib")
+
+    if not os.path.exists(model_path):
+        st.error("model.joblib file not found")
+    else:
+        st.write("Model file size:", os.path.getsize(model_path), "bytes")
+        model = joblib.load(model_path)
+        st.success("Model loaded successfully!")
+
+except Exception as e:
+    st.error(f"Model loading error: {type(e).__name__}: {e}")
     config = load_config()
 except Exception as e:
     st.error(f"Could not load model: {e}")
