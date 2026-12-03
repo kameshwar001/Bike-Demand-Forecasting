@@ -92,14 +92,23 @@ def load_config():
         return json.load(file)
 
 
+
 @st.cache_data
 def load_dataset():
-    if not os.path.exists(DATA_PATH):
-        raise FileNotFoundError(
-            f"Dataset not found: {DATA_PATH}"
-        )
+    possible_paths = [
+        os.path.join(BASE_DIR, "data", "hour.csv"),
+        os.path.join(BASE_DIR, "hour.csv"),
+        os.path.join(BASE_DIR, "data", "Hour.csv")
+    ]
 
-    return pd.read_csv(DATA_PATH)
+    for path in possible_paths:
+        if os.path.isfile(path):
+            return pd.read_csv(path)
+
+    raise FileNotFoundError(
+        "Dataset not found. Checked: " + str(possible_paths)
+    )
+
 
 
 model = None
