@@ -1,244 +1,511 @@
 
+import os
+import json
+import joblib
 import streamlit as st
 import pandas as pd
-import joblib
-import json
-import os
+import numpy as np
 
-# Page configuration
+# ==========================================
+# PAGE CONFIGURATION
+# ==========================================
+
 st.set_page_config(
     page_title="Bike Demand Forecasting",
     page_icon="🚲",
     layout="wide"
 )
 
-# Custom styling
+# ==========================================
+# FILE PATHS
+# ==========================================
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+MODEL_PATH = os.path.join(BASE_DIR, "model.joblib")
+CONFIG_PATH = os.path.join(BASE_DIR, "feature_config.json")
+DATA_PATH = os.path.join(BASE_DIR, "data", "hour.csv")
+
+# ==========================================
+# CUSTOM CSS
+# ==========================================
+
 st.markdown("""
 <style>
 .main {
     background-color: #f5f7fb;
 }
-.title {
-    font-size: 36px;
-    font-weight: bold;
-    color: #16324f;
-}
-.subtitle {
-    color: #64748b;
-    font-size: 16px;
-}
-.metric-card {
-    background: white;
+
+[data-testid="stMetric"] {
+    background-color: white;
     padding: 20px;
     border-radius: 12px;
-    box-shadow: 0px 2px 10px #00000010;
+    border: 1px solid #e5e7eb;
+}
+
+h1 {
+    color: #123456;
+}
+
+h2 {
+    color: #234567;
+}
+
+.stButton > button {
+    background-color: #1565C0;
+    color: white;
+    border-radius: 8px;
+    border: none;
+    padding: 10px 20px;
+}
+
+.stButton > button:hover {
+    background-color: #0D47A1;
+    color: white;
 }
 </style>
 """, unsafe_allow_html=True)
 
-# Load model
+# ==========================================
+# LOAD MODEL
+# ==========================================
+
 @st.cache_resource
 def load_model():
-    return joblib.load("model.joblib")
+    if not os.path.exists(MODEL_PATH):
+        raise FileNotFoundError(
+            f"Model file not found: {MODEL_PATH}"
+        )
+
+    model = joblib.load(MODEL_PATH)
+    return model
+
 
 @st.cache_data
 def load_config():
-    with open("feature_config.json", "r") as f:
-        return json.load(f)
+    if not os.path.exists(CONFIG_PATH):
+        raise FileNotFoundError(
+            f"Configuration file not found: {CONFIG_PATH}"
+        )
 
-# Header
-st.markdown(
-    '<div class="title">🚲 Bike Demand Forecasting</div>',
-    unsafe_allow_html=True
-)
+    with open(CONFIG_PATH, "r") as file:
+        return json.load(file)
 
-st.markdown(
-    '<div class="subtitle">Machine Learning Based Bike Rental Prediction System</div>',
-    unsafe_allow_html=True
-)
+
+@st.cache_data
+def load_dataset():
+    if not os.path.exists(DATA_PATH):
+        raise FileNotFoundError(
+            f"Dataset not found: {DATA_PATH}"
+        )
+
+    return pd.read_csv(DATA_PATH)
+
+
+model = None
+config = None
+df = None
+
+try:
+    model = load_model()
+    st.sidebar.success("Model loaded successfully!")
+
+except Exception as e:
+    st.sidebar.error(
+        f"Could not load model: {type(e).__name__}: {e}"
+    )
+
+try:
+    config = load_config()
+
+except Exception as e:
+    st.sidebar.warning(
+        f"Could not load configuration: {e}"
+    )
+
+try:
+    df = load_dataset()
+
+except Exception as e:
+    st.sidebar.warning(
+        f"Could not load dataset: {e}"
+    )
+
+# ==========================================
+# HEADER
+# ==========================================
+
+st.title("🚲 Bike Demand Forecasting System")
+
+st.markdown("""
+### Machine Learning Based Bike Rental Prediction
+
+This application uses machine learning to estimate bike rental demand
+based on weather conditions, time, and environmental factors.
+""")
 
 st.divider()
 
-# Check model
-if not os.path.exists("model.joblib") or not os.path.exists("feature_config.json"):
-    st.error("Trained model files are missing. Please run train.py first.")
-    st.stop()
+# ==========================================
+# SIDEBAR
+# ==========================================
 
-try:
-    import os
-import joblib
-import streamlit as st
-
-try:
-    model_path = os.path.join(os.path.dirname(__file__), "model.joblib")
-
-    if not os.path.exists(model_path):
-        st.error("model.joblib file not found")
-    else:
-        st.write("Model file size:", os.path.getsize(model_path), "bytes")
-        model = joblib.load(model_path)
-        st.success("Model loaded successfully!")
-
-except Exception as e:
-    st.error(f"Model loading error: {type(e).__name__}: {e}")
-    config = load_config()
-except Exception as e:
-    st.error(f"Could not load model: {e}")
-    st.stop()
-
-# Sidebar
-st.sidebar.title("⚙️ Navigation")
+st.sidebar.title("🚲 Navigation")
 
 page = st.sidebar.radio(
-    "Choose Page",
-    ["🏠 Dashboard", "🔮 Predict Demand", "ℹ️ About"]
+    "Select Page",
+    [
+        "Dashboard",
+        "Demand Prediction",
+        "About Project"
+    ]
 )
 
-if page == "🏠 Dashboard":
+# ==========================================
+# DASHBOARD
+# ==========================================
 
-    st.subheader("Welcome to Bike Demand Forecasting")
+if page == "Dashboard":
 
-    st.write(
-        "This application uses a Random Forest Machine Learning "
-        "algorithm to estimate bike rental demand."
-    )
+    st.header("📊 Bike Demand Dashboard")
 
-    col1, col2, col3 = st.columns(3)
+    if df is None:
+        st.error(
+            "Dataset could not be loaded. "
+            "Check that data/hour.csv exists in your GitHub repository."
+        )
 
-    with col1:
-        st.metric("Algorithm", "Random Forest")
+    else:
 
-    with col2:
-        st.metric("Model Status", "Trained")
+        total_rentals = (
+            df["cnt"].sum()
+            if "cnt" in df.columns
+            else df["count"].sum()
+            if "count" in df.columns
+            else 0
+        )
 
-    with col3:
-        st.metric("Input Features", len(config["features"]))
+        average_rentals = (
+            df["cnt"].mean()
+            if "cnt" in df.columns
+            else df["count"].mean()
+            if "count" in df.columns
+            else 0
+        )
 
-    st.info(
-        "Go to Predict Demand to enter weather and time-related "
-        "conditions and estimate bike rentals."
-    )
+        maximum_rentals = (
+            df["cnt"].max()
+            if "cnt" in df.columns
+            else df["count"].max()
+            if "count" in df.columns
+            else 0
+        )
 
-elif page == "🔮 Predict Demand":
+        col1, col2, col3 = st.columns(3)
 
-    st.subheader("🔮 Predict Bike Rental Demand")
+        col1.metric(
+            "Total Bike Rentals",
+            f"{total_rentals:,.0f}"
+        )
 
-    st.write("Enter the conditions below to predict bike demand.")
+        col2.metric(
+            "Average Rentals",
+            f"{average_rentals:,.0f}"
+        )
 
-    user_input = {}
+        col3.metric(
+            "Maximum Rentals",
+            f"{maximum_rentals:,.0f}"
+        )
 
-    with st.form("prediction_form"):
+        st.divider()
 
-        columns = st.columns(2)
+        st.subheader("📈 Dataset Preview")
 
-        for i, feature in enumerate(config["features"]):
-
-            with columns[i % 2]:
-
-                if feature in config["categorical"]:
-
-                    options = config["categories"].get(
-                        feature, []
-                    )
-
-                    if options:
-                        default = config["defaults"].get(
-                            feature, options[0]
-                        )
-
-                        index = (
-                            options.index(default)
-                            if default in options else 0
-                        )
-
-                        user_input[feature] = st.selectbox(
-                            feature.replace("_", " ").title(),
-                            options,
-                            index=index
-                        )
-
-                    else:
-                        user_input[feature] = st.text_input(
-                            feature.title()
-                        )
-
-                else:
-                    default = config["defaults"].get(
-                        feature, 0.0
-                    )
-
-                    user_input[feature] = st.number_input(
-                        feature.replace("_", " ").title(),
-                        value=float(default)
-                    )
-
-        submitted = st.form_submit_button(
-            "🚀 Predict Bike Demand",
+        st.dataframe(
+            df.head(10),
             use_container_width=True
         )
 
-    if submitted:
-
-        input_df = pd.DataFrame(
-            [user_input],
-            columns=config["features"]
+        target_col = (
+            "cnt" if "cnt" in df.columns
+            else "count" if "count" in df.columns
+            else None
         )
 
-        for col in config["numeric"]:
-            input_df[col] = pd.to_numeric(
-                input_df[col], errors="coerce"
-            )
+        if target_col:
 
-        try:
-            prediction = model.predict(input_df)[0]
-            prediction = max(0, prediction)
-
-            st.success("Prediction completed successfully!")
-
-            st.markdown("### Estimated Bike Demand")
-
-            st.metric(
-                "Predicted Bike Rentals",
-                f"{prediction:,.0f} bikes"
-            )
-
-            result_df = pd.DataFrame({
-                "Category": ["Predicted Bike Demand"],
-                "Value": [round(prediction)]
-            })
+            st.subheader("🚲 Bike Rental Distribution")
 
             st.bar_chart(
-                result_df.set_index("Category")
+                df[target_col].head(50)
             )
 
-        except Exception as e:
-            st.error(f"Prediction error: {e}")
+            if "hr" in df.columns:
 
-elif page == "ℹ️ About":
+                st.subheader("⏰ Hourly Bike Demand")
 
-    st.subheader("About This Project")
+                hourly_data = (
+                    df.groupby("hr")[target_col]
+                    .mean()
+                )
 
-    st.write("""
-    Bike Demand Forecasting is a Machine Learning project
-    designed to estimate the number of bikes required
-    based on environmental and time-related conditions.
+                st.line_chart(hourly_data)
 
-    **Technology Used:**
-    - Python
-    - Pandas
-    - NumPy
-    - Scikit-learn
-    - Random Forest Regression
-    - Streamlit
+            if "weekday" in df.columns:
+
+                st.subheader("📅 Weekday Bike Demand")
+
+                weekday_data = (
+                    df.groupby("weekday")[target_col]
+                    .mean()
+                )
+
+                st.bar_chart(weekday_data)
+
+# ==========================================
+# DEMAND PREDICTION
+# ==========================================
+
+elif page == "Demand Prediction":
+
+    st.header("🔮 Predict Bike Demand")
+
+    if model is None:
+
+        st.error(
+            "Prediction is unavailable because the model "
+            "could not be loaded."
+        )
+
+        st.info(
+            "Check the model-loading error in the sidebar."
+        )
+
+    else:
+
+        st.write(
+            "Enter the environmental and time details "
+            "to estimate bike rental demand."
+        )
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+
+            season = st.selectbox(
+                "Season",
+                [1, 2, 3, 4],
+                format_func=lambda x: {
+                    1: "Spring",
+                    2: "Summer",
+                    3: "Fall",
+                    4: "Winter"
+                }[x]
+            )
+
+            year = st.selectbox(
+                "Year",
+                [0, 1],
+                format_func=lambda x: {
+                    0: "2011",
+                    1: "2012"
+                }[x]
+            )
+
+            month = st.slider(
+                "Month",
+                1, 12, 6
+            )
+
+            hour = st.slider(
+                "Hour",
+                0, 23, 12
+            )
+
+            holiday = st.selectbox(
+                "Holiday",
+                [0, 1],
+                format_func=lambda x: "Yes" if x else "No"
+            )
+
+            weekday = st.selectbox(
+                "Weekday",
+                list(range(7))
+            )
+
+        with col2:
+
+            workingday = st.selectbox(
+                "Working Day",
+                [0, 1],
+                format_func=lambda x: "Yes" if x else "No"
+            )
+
+            weather = st.selectbox(
+                "Weather Condition",
+                [1, 2, 3, 4]
+            )
+
+            temperature = st.slider(
+                "Temperature",
+                0.0, 1.0, 0.5
+            )
+
+            feeling_temperature = st.slider(
+                "Feels Like Temperature",
+                0.0, 1.0, 0.5
+            )
+
+            humidity = st.slider(
+                "Humidity",
+                0.0, 1.0, 0.5
+            )
+
+            windspeed = st.slider(
+                "Windspeed",
+                0.0, 1.0, 0.2
+            )
+
+        # Prediction button
+
+        if st.button(
+            "Predict Bike Demand",
+            use_container_width=True
+        ):
+
+            try:
+
+                # Standard Bike Sharing Dataset features
+                feature_values = {
+                    "season": season,
+                    "yr": year,
+                    "mnth": month,
+                    "hr": hour,
+                    "holiday": holiday,
+                    "weekday": weekday,
+                    "workingday": workingday,
+                    "weathersit": weather,
+                    "temp": temperature,
+                    "atemp": feeling_temperature,
+                    "hum": humidity,
+                    "windspeed": windspeed
+                }
+
+                # Use saved feature configuration if available
+                if isinstance(config, dict):
+
+                    feature_names = config.get(
+                        "features",
+                        config.get("feature_names")
+                    )
+
+                else:
+                    feature_names = None
+
+                if not feature_names:
+                    feature_names = list(feature_values.keys())
+
+                missing_features = [
+                    name for name in feature_names
+                    if name not in feature_values
+                ]
+
+                if missing_features:
+                    raise ValueError(
+                        "Unsupported model features: "
+                        + ", ".join(missing_features)
+                    )
+
+                input_data = pd.DataFrame(
+                    [[feature_values[name]
+                      for name in feature_names]],
+                    columns=feature_names
+                )
+
+                prediction = model.predict(input_data)
+
+                predicted_demand = max(
+                    0, int(round(float(prediction[0])))
+                )
+
+                st.success("Prediction completed!")
+
+                st.metric(
+                    "Predicted Bike Rentals",
+                    f"{predicted_demand:,} bikes"
+                )
+
+                st.info(
+                    "This is an estimated demand based on "
+                    "the trained machine learning model."
+                )
+
+            except Exception as e:
+
+                st.error(
+                    f"Prediction error: {type(e).__name__}: {e}"
+                )
+
+# ==========================================
+# ABOUT PROJECT
+# ==========================================
+
+elif page == "About Project":
+
+    st.header("📘 About the Project")
+
+    st.markdown("""
+    ### Bike Demand Forecasting Using Machine Learning
 
     **Objective:**
 
-    To predict bike rental demand and help improve
-    bike availability and resource planning.
+    To predict the number of bikes that may be rented
+    based on environmental and seasonal conditions.
+
+    **Technologies Used:**
+
+    - Python
+    - Streamlit
+    - Pandas
+    - NumPy
+    - Scikit-learn
+    - Joblib
+    - Machine Learning
+
+    **Machine Learning Model:**
+
+    The trained model is loaded from `model.joblib`.
+
+    **Dataset:**
+
+    The application uses the Bike Sharing Dataset.
+
+    **Applications:**
+
+    - Bike rental management
+    - Demand estimation
+    - Resource planning
+    - Transportation analysis
+
     """)
+
+    st.divider()
+
+    st.subheader("Project Information")
+
+    st.write("Project: Bike Demand Forecasting")
+    st.write("Platform: Streamlit")
+    st.write("Language: Python")
+
+# ==========================================
+# FOOTER
+# ==========================================
 
 st.divider()
 
-st.caption(
-    "Bike Demand Forecasting | Machine Learning Project"
+st.markdown(
+    "<center>Bike Demand Forecasting | "
+    "Machine Learning Project</center>",
+    unsafe_allow_html=True
 )
